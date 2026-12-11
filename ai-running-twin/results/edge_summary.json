@@ -1,0 +1,25 @@
+{
+  "forecaster": "adaptive",
+  "model_path": null,
+  "model_size_bytes": 0,
+  "estimated_model_tree_memory_bytes": 0,
+  "speedup": 0,
+  "hr_ceiling": null,
+  "runs": [
+    {
+      "source": "data/garmin/garmin_run_2026-10-23.csv",
+      "workout_id": "garmin_run_2026-10-23",
+      "samples": 439,
+      "logical_duration_seconds": 1659.0,
+      "forecasts": 164,
+      "evaluated_forecasts": 161,
+      "mae_bpm": 2.054606625258799,
+      "latency_ms_mean": 0.023364103658536584,
+      "latency_ms_p95": 0.025856249999999997,
+      "recommendations": {
+        "ease": 13,
+        "hold": 151
+      }
+    }
+  ]
+}

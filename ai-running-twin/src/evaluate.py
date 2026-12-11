@@ -35,13 +35,14 @@ def main():
     test = test.sort_values(["workout_id", "target_time"])
     test["actual_hr"] = test.target_hr
     test["baseline_prediction"] = test.hr_latest
+    test["linear_trend_prediction"] = (test.hr_latest + test.hr_trend * 30).clip(30, 240)
     test["random_forest_prediction"] = bundle["model"].predict(test[FEATURES])
     results = ROOT / "results"
-    cols = ["workout_id", "user_id", "segment_id", "observation_end", "target_time", "elapsed_seconds", "actual_hr", "baseline_prediction", "random_forest_prediction"]
+    cols = ["workout_id", "user_id", "segment_id", "observation_end", "target_time", "elapsed_seconds", "actual_hr", "baseline_prediction", "linear_trend_prediction", "random_forest_prediction"]
     test[cols].to_csv(results / "predictions.csv", index=False)
     metrics = []
     workout_metrics = []
-    for name, column in [("Persistence", "baseline_prediction"), ("Random Forest", "random_forest_prediction")]:
+    for name, column in [("Persistence", "baseline_prediction"), ("Linear trend", "linear_trend_prediction"), ("Random Forest", "random_forest_prediction")]:
         mae = mean_absolute_error(test.actual_hr, test[column])
         for wid, group in test.groupby("workout_id"):
             workout_metrics.append({"model": name, "workout_id": wid, "test_windows": len(group), "mae_bpm": mean_absolute_error(group.actual_hr, group[column])})
@@ -53,16 +54,16 @@ def main():
     pd.DataFrame(workout_metrics).to_csv(results / "mae_by_workout.csv", index=False)
     plt.rcParams.update({"font.size": 11, "axes.spines.top": False, "axes.spines.right": False})
     fig, ax = plt.subplots(figsize=(7, 4.5), layout="constrained")
-    bars = ax.bar(metrics.model, metrics.mae_bpm, color=["#748295", "#188b89"], width=0.55)
+    bars = ax.bar(metrics.model, metrics.mae_bpm, color=["#748295", "#d29b3a", "#188b89"], width=0.55)
     ax.bar_label(bars, fmt="%.3f BPM", padding=5)
     ax.set(ylabel="Mean absolute error (BPM)", title="30-second heart-rate forecast · held-out workouts", ylim=(0, metrics.mae_bpm.max() * 1.22))
     fig.savefig(results / "mae_comparison.png", dpi=180)
     plt.close(fig)
     fig, axes = plt.subplots(1, 2, figsize=(12, 4.5), layout="constrained")
-    for col, label, color in [("baseline_prediction", "Persistence", "#748295"), ("random_forest_prediction", "Random Forest", "#188b89")]:
+    for col, label, color in [("baseline_prediction", "Persistence", "#748295"), ("linear_trend_prediction", "Linear trend", "#d29b3a"), ("random_forest_prediction", "Random Forest", "#188b89")]:
         axes[0].scatter(test.actual_hr, test[col], s=7, alpha=0.15, label=label, color=color, rasterized=True)
-    low = min(test.actual_hr.min(), test.baseline_prediction.min(), test.random_forest_prediction.min())
-    high = max(test.actual_hr.max(), test.baseline_prediction.max(), test.random_forest_prediction.max())
+    low = min(test.actual_hr.min(), test.baseline_prediction.min(), test.linear_trend_prediction.min(), test.random_forest_prediction.min())
+    high = max(test.actual_hr.max(), test.baseline_prediction.max(), test.linear_trend_prediction.max(), test.random_forest_prediction.max())
     axes[0].plot([low, high], [low, high], "k--", linewidth=1)
     axes[0].set(xlabel="Actual heart rate (BPM)", ylabel="Predicted heart rate (BPM)", title="All held-out windows")
     axes[0].legend()
@@ -72,6 +73,7 @@ def main():
     minutes = (first.elapsed_seconds + 30) / 60
     axes[1].plot(minutes, first.actual_hr, color="#282e3a", label="Actual", linewidth=1.5)
     axes[1].plot(minutes, first.baseline_prediction, color="#748295", label="Persistence", alpha=0.8)
+    axes[1].plot(minutes, first.linear_trend_prediction, color="#d29b3a", label="Linear trend", alpha=0.8)
     axes[1].plot(minutes, first.random_forest_prediction, color="#188b89", label="Random Forest", alpha=0.9)
     axes[1].set(xlabel="Target time since workout start (minutes)", ylabel="Heart rate (BPM)", title=f"First test workout: {first.workout_id.iloc[0]}")
     axes[1].legend()
@@ -79,7 +81,7 @@ def main():
     plt.close(fig)
     print("\nHeld-out evaluation (window-weighted MAE):")
     print(metrics.to_string(index=False, float_format=lambda n: f"{n:.4f}"))
-    difference = metrics.mae_bpm.iloc[1] - metrics.mae_bpm.iloc[0]
+    difference = metrics.loc[metrics.model == "Random Forest", "mae_bpm"].iloc[0] - metrics.loc[metrics.model == "Persistence", "mae_bpm"].iloc[0]
     print(f"Random Forest minus persistence: {difference:+.4f} BPM (negative is better).")
 
 

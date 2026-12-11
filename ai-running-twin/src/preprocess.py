@@ -109,27 +109,6 @@ def workout_features(record, max_gap=30):
     return rows, stats
 
 
-def write_exploration(summary, results):
-    exploration = summary["exploration"]
-    lines = ["# FitRec subset exploration", "",
-             "These statistics describe the downloaded running subset, not the full dataset.", "",
-             f"- Complete running workouts: {exploration['selected_workouts']:,}",
-             f"- Users: {exploration['selected_users']:,}",
-             f"- Original measurement rows: {exploration['measurement_count']:,}",
-             f"- Usable feature windows: {summary['preprocessing']['feature_windows']:,}", "",
-             "Actual fields: " + ", ".join(f"`{f}`" for f in exploration["available_fields"]) + ".", "",
-             "Each record is a workout with metadata and aligned sensor arrays. The official export uses Python dictionary literals; the saved subset is standard JSONL.", "",
-             "| Raw measurement field | Missing slots | Missing percent | Workouts without field |", "| --- | ---: | ---: | ---: |"]
-    for field in FIELDS:
-        lines.append(f"| {field} | {exploration['missing_measurements'][field]:,} | {exploration['missing_percent'][field]:.2f}% | {exploration['workouts_missing_field'][field]} |")
-    lines += ["", "Missing speed is derived from previous GPS positions where possible; these raw statistics are measured before that fallback. Heart rate is unnormalized BPM.", "",
-              "| Preprocessing count | Value |", "| --- | ---: |"]
-    for name, value in summary["preprocessing"].items():
-        lines.append(f"| {name} | {value:,} |")
-    lines += ["", "See `dataset_summary.json` for numeric distributions and array-length checks, `preprocessing_by_workout.csv` for workout counts, and `data/raw/running_workouts.manifest.json` for exact source/selection provenance.", ""]
-    (results / "DATASET_EXPLORATION.md").write_text("\n".join(lines))
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", type=Path, default=ROOT / "data/raw/running_workouts.jsonl")
@@ -175,7 +154,6 @@ def main():
     results = ROOT / "results"
     results.mkdir(exist_ok=True)
     (results / "dataset_summary.json").write_text(json.dumps(summary, indent=2) + "\n")
-    write_exploration(summary, results)
     pd.DataFrame(per_workout).fillna(0).to_csv(results / "preprocessing_by_workout.csv", index=False)
     print(json.dumps(summary, indent=2))
 

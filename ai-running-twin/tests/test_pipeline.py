@@ -1,6 +1,7 @@
 """Tiny artificial fixtures test correctness; they never generate report results."""
 import sys
 from pathlib import Path
+import threading
 
 import numpy as np
 import pandas as pd
@@ -10,6 +11,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from download_data import parse_record
 from preprocess import clean_and_resample, workout_features
 from train import split_workouts
+from edge import AdaptiveTrendForecaster, OnlineEdgeEngine, pacing_recommendation
+from garmin import load_garmin_csv
+from simulate_edge import simulate
+from phone_server import build_server
+from watch_client import request_json
 
 START = 1500000000
 
@@ -133,3 +139,83 @@ def test_parser_accepts_official_literal_without_executing_code():
     assert parse_record('{"sport": "run", "id": 2}')["id"] == 2
     with pytest.raises((ValueError, SyntaxError)):
         parse_record("__import__('os').getcwd()")
+
+
+class LatestHeartRateModel:
+    def predict(self, frame):
+        return frame["hr_latest"].to_numpy()
+
+
+def test_online_edge_features_match_offline_pipeline():
+    record = workout()
+    engine = OnlineEdgeEngine(LatestHeartRateModel())
+    events = []
+    for values in zip(record["timestamp"], record["heart_rate"], record["speed"], record["altitude"]):
+        events.extend(engine.push(dict(zip(("timestamp", "heart_rate", "speed", "altitude"), values))))
+    events.extend(engine.finish())
+    offline, _ = workout_features(record)
+    first = events[0]
+    assert first["observation_end"] == offline[0]["observation_end"]
+    for name in ["hr_latest", "hr_mean", "hr_trend", "speed_mean", "elevation_change"]:
+        assert first[name] == pytest.approx(offline[0][name])
+    assert first["predicted_hr"] == first["hr_latest"]
+
+
+def test_pacing_feedback_respects_configured_ceiling():
+    assert pacing_recommendation(181, 178, 0.02, hr_ceiling=180)["action"] == "ease"
+    assert pacing_recommendation(150, 150, 0.01)["action"] == "hold"
+    assert pacing_recommendation(142, 150, -0.2)["action"] == "optional-increase"
+
+
+def test_garmin_adapter_converts_speed_and_validates_schema(tmp_path):
+    path = tmp_path / "run.csv"
+    path.write_text(
+        "timestamp_utc,elapsed_seconds,heart_rate_bpm,speed_m_per_s,altitude_m,latitude_degrees,longitude_degrees\n"
+        "2026-10-17T14:10:14Z,0,100,3,200,39.8,-86.2\n"
+        "2026-10-17T14:10:15Z,1,101,3.5,201,39.8,-86.2\n"
+    )
+    record = load_garmin_csv(path)
+    assert record["speed"] == pytest.approx([10.8, 12.6])
+    assert record["heart_rate"] == [100, 101]
+
+
+def test_stream_callback_receives_predicted_and_future_actual_hr():
+    seen = []
+    events = simulate(workout(), LatestHeartRateModel(), on_forecast=seen.append)
+    assert seen == events
+    assert seen[0]["predicted_hr"] == 103
+    assert seen[0]["actual_hr"] == 106
+
+
+def test_adaptive_forecaster_holds_stable_hr_and_damps_large_trend():
+    model = AdaptiveTrendForecaster(trend_threshold=0.15, trend_gain=0.5)
+    frame = pd.DataFrame({"hr_latest": [150, 150, 150], "hr_trend": [0.1, 0.2, -0.2]})
+    assert model.predict(frame) == pytest.approx([150, 153, 147])
+
+
+def test_watch_measurement_crosses_http_boundary_and_returns_forecast():
+    server = build_server(port=0)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    base = f"http://127.0.0.1:{server.server_port}"
+    try:
+        session, _ = request_json("POST", f"{base}/sessions", {"session_id": "test-run"})
+        assert session["forecaster"] == "adaptive"
+        record = workout()
+        forecasts = []
+        for values in zip(record["timestamp"], record["heart_rate"], record["speed"], record["altitude"]):
+            sample = dict(zip(("timestamp", "heart_rate", "speed", "altitude"), values))
+            response, latency = request_json(
+                "POST", f"{base}/sessions/test-run/measurements", sample
+            )
+            assert latency >= 0
+            forecasts.extend(response["forecasts"])
+        response, _ = request_json("POST", f"{base}/sessions/test-run/finish", {})
+        forecasts.extend(response["forecasts"])
+        assert forecasts[0]["target_time"] == START + 60
+        assert forecasts[0]["predicted_hr"] == pytest.approx(103.0)
+        assert response["measurements_received"] == 11
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=2)

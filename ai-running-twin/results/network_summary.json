@@ -1,0 +1,11 @@
+{
+  "server_url": "http://127.0.0.1:8765",
+  "session_id": "garmin_run_2026-10-23",
+  "forecaster": "adaptive",
+  "samples_sent": 439,
+  "forecasts": 164,
+  "evaluated_forecasts": 161,
+  "mae_bpm": 2.054606625258799,
+  "network_round_trip_ms_mean": 3.145828425,
+  "network_round_trip_ms_p95": 4.967199649999999
+}

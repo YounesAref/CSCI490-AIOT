@@ -8,3 +8,6 @@ data/processed/*
 !data/processed/.gitkeep
 models/*
 !models/.gitkeep
+data/garmin/*.csv
+results/edge_predictions.jsonl
+results/network_predictions.jsonl

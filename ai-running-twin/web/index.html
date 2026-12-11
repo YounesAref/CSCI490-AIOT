@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="AI Running Twin smartwatch and phone inference simulation">
+  <title>AI Running Twin</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div class="sr-only" id="connectionPill" aria-live="polite">
+    <span id="connectionText">Connecting</span>
+  </div>
+
+  <main class="dashboard">
+    <section class="control-card" aria-labelledby="controlsTitle">
+      <h2 id="controlsTitle">Controls</h2>
+
+      <label for="runSelect">Recorded run</label>
+      <div class="select-wrap">
+        <select id="runSelect"></select>
+      </div>
+
+      <label for="speedSelect">Playback speed</label>
+      <div class="select-wrap">
+        <select id="speedSelect">
+          <option value="1">1× real time</option>
+          <option value="10">10×</option>
+          <option value="30">30×</option>
+          <option value="60" selected>60×</option>
+          <option value="0">Maximum</option>
+        </select>
+      </div>
+
+      <div class="button-grid">
+        <button class="primary" id="startButton">Start automatic</button>
+        <button id="pauseButton" disabled>Pause</button>
+        <button id="stepButton">Next sample</button>
+        <button id="resetButton">Reset run</button>
+      </div>
+
+      <div class="run-summary">
+        <div>
+          <span>Run duration</span>
+          <strong id="runDuration">--:--</strong>
+        </div>
+        <div>
+          <span>Total distance</span>
+              <strong id="runDistance">-- mi</strong>
+        </div>
+        <div>
+          <span>Samples sent</span>
+          <strong id="sampleCount">0 / 0</strong>
+        </div>
+        <div>
+          <span>Phone round trip</span>
+          <strong id="roundTrip">-- ms</strong>
+        </div>
+      </div>
+
+      <p class="sr-only" id="controlNote" role="status">Ready.</p>
+    </section>
+
+    <section class="watch-stage" aria-label="Smartwatch simulation">
+      <div class="watch-strap strap-top"></div>
+      <div class="watch-body">
+        <div class="watch-crown"></div>
+        <div class="watch-screen">
+          <div class="watch-topline">
+            <span id="watchTime">--:--:--</span>
+            <span class="phone-link"><span class="mini-dot"></span> PHONE</span>
+          </div>
+
+          <div class="actual-reading">
+            <p>CURRENT</p>
+            <div class="heart-rate-row">
+              <span class="heart-icon" aria-hidden="true">♥</span>
+              <strong id="actualHr">--</strong>
+              <span class="unit">BPM</span>
+            </div>
+          </div>
+
+          <div class="watch-metrics">
+            <div>
+              <span>PACE</span>
+              <strong id="paceValue">--:--</strong>
+              <small>/mi</small>
+            </div>
+            <div>
+              <span>DISTANCE</span>
+              <strong id="distanceValue">0.00</strong>
+              <small>mi</small>
+            </div>
+            <div>
+              <span>CADENCE</span>
+              <strong id="cadenceValue">--</strong>
+              <small>spm</small>
+            </div>
+          </div>
+
+          <div class="model-card">
+            <div class="model-card-header">
+              <span>30-SECOND FORECAST</span>
+              <span class="sr-only" id="modelStatus">WAITING</span>
+            </div>
+            <div class="prediction-row">
+              <div>
+                <span>PREDICTED</span>
+                <strong id="predictedHr">--</strong>
+                <small>BPM</small>
+              </div>
+              <div>
+                <span>ACTUAL</span>
+                <strong id="futureHr">--</strong>
+                <small>BPM</small>
+              </div>
+            </div>
+            <div class="action-banner waiting" id="actionBanner">
+              <strong id="actionText">Collecting 30 seconds</strong>
+              <span id="actionReason">The phone needs three complete sensor bins.</span>
+            </div>
+          </div>
+
+          <div class="watch-progress">
+            <div class="progress-track"><div id="progressFill"></div></div>
+            <span id="elapsedValue">00:00</span>
+          </div>
+        </div>
+      </div>
+      <div class="watch-strap strap-bottom"></div>
+    </section>
+
+    <section class="insight-card" aria-labelledby="insightTitle">
+      <h2 id="insightTitle">Heart rate</h2>
+      <div class="legend" aria-hidden="true">
+        <span><i class="actual-line"></i>Actual HR</span>
+        <span><i class="prediction-line"></i>Predicted HR</span>
+      </div>
+      <canvas id="heartChart" width="720" height="320" aria-label="Actual and predicted heart rate over the run"></canvas>
+
+      <div class="forecast-details">
+        <div>
+          <span>Target</span>
+          <strong id="forecastTarget">Waiting for data</strong>
+        </div>
+        <div>
+          <span>Inference</span>
+          <strong id="inferenceLatency">-- ms</strong>
+        </div>
+        <div>
+          <span>Error</span>
+          <strong id="forecastError">-- BPM</strong>
+        </div>
+      </div>
+
+    </section>
+  </main>
+  <script src="/app.js" defer></script>
+</body>
+</html>
